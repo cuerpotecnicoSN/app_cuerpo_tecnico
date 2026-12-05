@@ -4,7 +4,7 @@ import {
   Target, UserCheck, Flame, Trophy, CheckSquare, Plus, MessageSquare,
   Calendar, Clock, User, Trash2, Send, ChevronDown, CheckCircle2,
   ExternalLink, Link2, Shield, ArrowLeft,
-  Edit2, Save, X
+  Edit2, Save, X, FileDown
 } from 'lucide-react';
 import type { DevItem, DevItemComment, DevSectionType } from '../../../services/playerDevelopmentSections';
 import {
@@ -16,6 +16,7 @@ import {
   deleteDevItemComment
 } from '../../../services/playerDevelopmentSections';
 import TranslatedText from '../../common/TranslatedText';
+import { exportPlayerDevPlanPdf } from '../../../utils/playerDevPlanPdf';
 
 export interface SectionConfigItem {
   id: DevSectionType;
@@ -99,6 +100,10 @@ interface Props {
   isStaff: boolean;
   myId?: string;
   playerName: string;
+  playerPhotoUrl?: string;
+  position?: string;
+  dorsal?: number;
+  tutorName?: string | null;
   onRefresh: () => Promise<void>;
   initialSection?: DevSectionType | 'all';
   initialStatusFilter?: 'all' | 'pending' | 'completed';
@@ -113,6 +118,10 @@ export default function PlayerDevelopmentSectionsList({
   isStaff,
   myId,
   playerName,
+  playerPhotoUrl,
+  position,
+  dorsal,
+  tutorName,
   onRefresh,
   initialSection,
   initialStatusFilter,
@@ -125,6 +134,48 @@ export default function PlayerDevelopmentSectionsList({
   const [addingToSection, setAddingToSection] = useState<DevSectionType | null>(
     initialOpenAdd && initialSection && initialSection !== 'all' ? initialSection : null
   );
+  const [pdfModalOpen, setPdfModalOpen] = useState(false);
+  const [selectedPdfSections, setSelectedPdfSections] = useState<DevSectionType[]>([]);
+  const [exportingPdf, setExportingPdf] = useState(false);
+
+  const openPdfModal = (clickedSection?: DevSectionType) => {
+    const withItems = DEV_SECTIONS_CONFIG
+      .filter((s) => items.some((i) => i.section === s.id))
+      .map((s) => s.id);
+    const initial = withItems.length > 0
+      ? Array.from(new Set(clickedSection ? [...withItems, clickedSection] : withItems))
+      : DEV_SECTIONS_CONFIG.map((s) => s.id);
+    setSelectedPdfSections(initial);
+    setPdfModalOpen(true);
+  };
+
+  const togglePdfSection = (secId: DevSectionType) => {
+    setSelectedPdfSections((prev) =>
+      prev.includes(secId) ? prev.filter((id) => id !== secId) : [...prev, secId]
+    );
+  };
+
+  const handleExportPdf = async () => {
+    if (selectedPdfSections.length === 0 || exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      await exportPlayerDevPlanPdf({
+        playerName,
+        playerPhotoUrl,
+        position,
+        dorsal,
+        tutorName,
+        selectedSections: selectedPdfSections,
+        items,
+        comments,
+        t,
+        locale: i18n.language === 'it' ? 'it-IT' : i18n.language === 'en' ? 'en-GB' : 'es-ES',
+      });
+      setPdfModalOpen(false);
+    } finally {
+      setExportingPdf(false);
+    }
+  };
 
   useEffect(() => {
     if (initialSection) setActiveSection(initialSection);
@@ -436,15 +487,26 @@ export default function PlayerDevelopmentSectionsList({
                   </div>
                 </div>
 
-                <button
-                  onClick={() => handleOpenAddForm(sec.id)}
-                  aria-label={t('devSections.addRow', 'Añadir Registro')}
-                  className="shrink-0 flex items-center gap-1.5 w-10 h-10 sm:w-auto sm:h-auto justify-center sm:px-3.5 sm:py-2 text-white rounded-full sm:rounded-xl text-xs font-bold transition-all shadow-md active:scale-95 hover:brightness-110"
-                  style={{ backgroundColor: sec.accentColor }}
-                >
-                  <Plus size={16} />
-                  <span className="hidden sm:inline">{t('devSections.addRow', 'Añadir Registro')}</span>
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openPdfModal(sec.id)}
+                    aria-label={t('playerStats.exportPdf', 'Exportar PDF')}
+                    className="flex items-center gap-1.5 w-10 h-10 sm:w-auto sm:h-auto justify-center sm:px-3 sm:py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 border border-gray-200 rounded-full sm:rounded-xl text-xs font-bold transition-all active:scale-95"
+                  >
+                    <FileDown size={15} />
+                    <span className="hidden sm:inline">{t('playerStats.exportPdf', 'Exportar PDF')}</span>
+                  </button>
+                  <button
+                    onClick={() => handleOpenAddForm(sec.id)}
+                    aria-label={t('devSections.addRow', 'Añadir Registro')}
+                    className="flex items-center gap-1.5 w-10 h-10 sm:w-auto sm:h-auto justify-center sm:px-3.5 sm:py-2 text-white rounded-full sm:rounded-xl text-xs font-bold transition-all shadow-md active:scale-95 hover:brightness-110"
+                    style={{ backgroundColor: sec.accentColor }}
+                  >
+                    <Plus size={16} />
+                    <span className="hidden sm:inline">{t('devSections.addRow', 'Añadir Registro')}</span>
+                  </button>
+                </div>
               </div>
 
               {/* 1. CONTENIDO DE LO RELLENADO POR JUGADOR Y ENTRENADOR */}
@@ -1092,6 +1154,118 @@ export default function PlayerDevelopmentSectionsList({
           );
         })}
       </div>
+
+      {pdfModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => !exportingPdf && setPdfModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-md p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <div>
+                <h4 className="font-black text-base text-gray-900">
+                  {t('devSections.pdfModalTitle', 'Exportar Plan Individual en PDF')}
+                </h4>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  {t('devSections.pdfModalSubtitle', 'Elige las secciones que quieres incluir (con datos del jugador y respuestas del entrenador).')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPdfModalOpen(false)}
+                disabled={exportingPdf}
+                className="text-gray-400 hover:text-gray-700 p-1"
+                aria-label={t('common.cancel', 'Cancelar')}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-gray-600">
+                {t('devSections.pdfSectionsLabel', 'Secciones a exportar')}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedPdfSections(
+                    selectedPdfSections.length === DEV_SECTIONS_CONFIG.length
+                      ? []
+                      : DEV_SECTIONS_CONFIG.map((s) => s.id)
+                  )
+                }
+                className="font-bold text-[#db0030] hover:underline"
+              >
+                {selectedPdfSections.length === DEV_SECTIONS_CONFIG.length
+                  ? t('devSections.pdfDeselectAll', 'Deseleccionar todas')
+                  : t('devSections.pdfSelectAll', 'Seleccionar todas')}
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {DEV_SECTIONS_CONFIG.map((sec) => {
+                const Icon = sec.icon;
+                const count = items.filter((i) => i.section === sec.id).length;
+                const checked = selectedPdfSections.includes(sec.id);
+                return (
+                  <label
+                    key={sec.id}
+                    className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-all ${
+                      checked
+                        ? 'border-gray-900 bg-gray-50'
+                        : 'border-gray-200 hover:bg-gray-50/60'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => togglePdfSection(sec.id)}
+                        className="w-4 h-4 accent-[#db0030] rounded cursor-pointer"
+                      />
+                      <span
+                        className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: `${sec.accentColor}15`, color: sec.accentColor }}
+                      >
+                        <Icon size={15} />
+                      </span>
+                      <span className="text-sm font-bold text-gray-800">{t(sec.labelKey)}</span>
+                    </div>
+                    <span className="text-xs font-semibold text-gray-400 tabular-nums">
+                      {count}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
+              <button
+                type="button"
+                disabled={exportingPdf}
+                onClick={() => setPdfModalOpen(false)}
+                className="px-3.5 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-100"
+              >
+                {t('common.cancel', 'Cancelar')}
+              </button>
+              <button
+                type="button"
+                disabled={selectedPdfSections.length === 0 || exportingPdf}
+                onClick={handleExportPdf}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#db0030] hover:bg-[#b80028] text-white text-xs font-bold disabled:opacity-50 shadow-sm"
+              >
+                <FileDown size={15} />
+                {exportingPdf
+                  ? t('calendarPage.generating', 'Generando...')
+                  : t('playerStats.exportPdf', 'Exportar PDF')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

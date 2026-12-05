@@ -205,6 +205,10 @@ export default function PlayerDevelopmentPlan({ player, mode, section, hideHero,
           isStaff={isStaff}
           myId={user?.id}
           playerName={name}
+          playerPhotoUrl={player.photo_url}
+          position={translatePosition(player.main_position)}
+          dorsal={dorsal}
+          tutorName={tutorName}
           onRefresh={loadDevItems}
         />
       )}

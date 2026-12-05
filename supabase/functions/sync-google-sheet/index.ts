@@ -21,7 +21,7 @@ import { KJUR } from 'npm:jsrsasign@11.1.0';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-webhook-secret',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
@@ -207,15 +207,21 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
 
   try {
-    const auth = req.headers.get('Authorization') ?? '';
+    const webhookSecret = Deno.env.get('GOOGLE_FORM_WEBHOOK_SECRET');
+    const providedSecret = req.headers.get('x-webhook-secret');
+    const isWebhook = Boolean(webhookSecret && providedSecret && providedSecret === webhookSecret);
+
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const userClient = createClient(supabaseUrl, Deno.env.get('SUPABASE_ANON_KEY')!, {
-      global: { headers: { Authorization: auth } },
-    });
-    const { data: { user } } = await userClient.auth.getUser();
-    if (!user) return json({ error: 'No autorizado' }, 401);
-    const { data: isStaff } = await userClient.rpc('is_staff');
-    if (!isStaff) return json({ error: 'Solo el staff puede sincronizar' }, 403);
+    if (!isWebhook) {
+      const auth = req.headers.get('Authorization') ?? '';
+      const userClient = createClient(supabaseUrl, Deno.env.get('SUPABASE_ANON_KEY')!, {
+        global: { headers: { Authorization: auth } },
+      });
+      const { data: { user } } = await userClient.auth.getUser();
+      if (!user) return json({ error: 'No autorizado' }, 401);
+      const { data: isStaff } = await userClient.rpc('is_staff');
+      if (!isStaff) return json({ error: 'Solo el staff puede sincronizar' }, 403);
+    }
 
     let rawSa = Deno.env.get('GOOGLE_SERVICE_ACCOUNT_JSON') || '{}';
     if (rawSa.startsWith('"') && rawSa.endsWith('"')) {
